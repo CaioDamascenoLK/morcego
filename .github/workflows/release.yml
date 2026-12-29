@@ -1,0 +1,57 @@
+name: Morcego
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: morcego-${{ github.ref }}
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.11.1 }
+
+      - name: Ferramentas do Android
+        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0" "cmake;3.22.1" "ndk;27.2.12479018" >/dev/null
+
+      - name: Compilar
+        run: gradle :app:assembleRelease --no-daemon
+
+      - name: Conferir o APK
+        run: |
+          v=$(sed -n "s/.*versionName '\(.*\)'.*/\1/p" app/build.gradle)
+          cp app/build/outputs/apk/release/app-release.apk "Morcego-$v.apk"
+          bt=$ANDROID_HOME/build-tools/34.0.0
+          $bt/apksigner verify --verbose "Morcego-$v.apk"
+          $bt/aapt2 dump badging "Morcego-$v.apk" | grep -E "^package|PASSTHROUGH|headtracking|native-code"
+          unzip -l "Morcego-$v.apk" | grep '\.so'
+          for so in libmorcego libopenxr_loader libc++_shared; do unzip -l "Morcego-$v.apk" | grep -q "arm64-v8a/$so.so"; done
+          unzip -oq "Morcego-$v.apk" 'lib/*' -d /tmp/apk
+          $ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm -D --defined-only /tmp/apk/lib/arm64-v8a/libmorcego.so | grep ANativeActivity_onCreate
+          echo "VERSAO=v$v" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with: { name: Morcego, path: Morcego-*.apk }
+
+      # Mudou a versão no app/build.gradle, sai release nova. Senão, só testa.
+      - name: Publicar release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$VERSAO" >/dev/null 2>&1; then
+            echo "$VERSAO já existe, nada a publicar"
+          else
+            gh release create "$VERSAO" Morcego-*.apk --prerelease --target "$GITHUB_SHA" --title "Morcego $VERSAO" --notes-file NOVIDADES.md
+          fi

@@ -1,0 +1,31 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.lklords.morcego'
+    compileSdk 34
+    ndkVersion System.getenv('MORCEGO_NDK') ?: '27.2.12479018'
+    defaultConfig {
+        applicationId 'com.lklords.morcego'
+        minSdk 29
+        targetSdk 32
+        versionCode 1
+        versionName '0.1.0'
+        ndk { abiFilters 'arm64-v8a' }
+        externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_shared'; cppFlags '-std=c++17' } }
+    }
+    signingConfigs {
+        // Chave de instalação manual. Troque por uma privada antes de pensar em loja.
+        casa {
+            storeFile file('morcego.keystore')
+            storePassword 'morcego'
+            keyAlias 'morcego'
+            keyPassword 'morcego'
+        }
+    }
+    buildTypes { release { signingConfig signingConfigs.casa; minifyEnabled false } }
+    buildFeatures { prefab true }
+    externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
+    lint { checkReleaseBuilds false }
+}
+
+dependencies { implementation 'org.khronos.openxr:openxr_loader_for_android:1.1.49' }
