@@ -22,6 +22,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.11.1 }
 
+      - name: Testar os gestos
+        run: g++ -std=c++17 -Wall ferramentas/teste_maos.cpp -o /tmp/t && /tmp/t
+
       - name: Ferramentas do Android
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0" "cmake;3.22.1" "ndk;27.2.12479018" >/dev/null
 
@@ -34,7 +37,7 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "Morcego-$v.apk"
           bt=$ANDROID_HOME/build-tools/34.0.0
           $bt/apksigner verify --verbose "Morcego-$v.apk"
-          $bt/aapt2 dump badging "Morcego-$v.apk" | grep -E "^package|PASSTHROUGH|headtracking|native-code"
+          $bt/aapt2 dump badging "Morcego-$v.apk" | grep -E "^package|PASSTHROUGH|headtracking|BOUNDARYLESS|HAND_TRACKING|handtracking|native-code"
           unzip -l "Morcego-$v.apk" | grep '\.so'
           for so in libmorcego libopenxr_loader libc++_shared; do unzip -l "Morcego-$v.apk" | grep -q "arm64-v8a/$so.so"; done
           unzip -oq "Morcego-$v.apk" 'lib/*' -d /tmp/apk

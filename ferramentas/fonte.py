@@ -1,7 +1,7 @@
 """Gera o atlas do HUD (fonte.h) a partir da B612 Mono, fonte livre feita pra painel de avião."""
 import sys
 from PIL import Image, ImageDraw, ImageFont
-CARS = " ABCDEFGHIJKLMNOPQRSTUVWXYZÂÉÓ0123456789:+%"
+CARS = " ABCDEFGHIJKLMNOPQRSTUVWXYZÂÉÓÇ0123456789:+%"
 A, COL = 48, 10
 f = ImageFont.truetype(sys.argv[1], 38)
 AV = round(f.getlength("M"))

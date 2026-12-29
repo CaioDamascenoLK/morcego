@@ -8,6 +8,7 @@ struct EstadoHud {
     int bateria = -1;
     int hora = 0, minuto = 0;
     bool ajuda = false;     // só na primeira vez
+    bool maos = false;      // sem controle na mão
 };
 
 /// O HUD é um quadrado de 90 graus. O texto fica no meio, onde a lente é nítida.

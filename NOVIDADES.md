@@ -1,8 +1,6 @@
-Primeira versão do Morcego, ainda sem teste num headset de verdade.
+- **Mãos:** dá pra usar tudo sem controle, com pinças. A lista está no README
+- **Andar livre:** o limite do Guardian não aparece mais dentro do app
+- **Pouca luz:** o app aceita continuar quando o Quest perde a posição no escuro
 
-- Cinco cores: verde, branco, roxo, âmbar e térmico (é só o visual, não mede calor)
-- Ganho e contraste pra puxar detalhe do escuro
-- Contorno nos objetos
-- Modo fita, com cara de câmera antiga
-
-No escuro total precisa de uma luz infravermelha de 850 nm.
+Sem o limite, nada avisa antes de uma parede ou degrau. Olhe por onde anda.
+As três novidades ainda não foram testadas num headset.

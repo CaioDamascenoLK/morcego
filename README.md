@@ -16,11 +16,27 @@ As câmeras do Quest 2 enxergam infravermelho. O Morcego pinta o passthrough com
 | Analógico para os lados | Contraste |
 | Gatilho | Reforço de luz enquanto segura |
 
+### Sem controle, só com as mãos
+
+| Pinça | Mão direita | Mão esquerda |
+| --- | --- | --- |
+| Indicador | Segura e arrasta: ganho (cima e baixo) ou contraste (lados) | Reforço de luz enquanto aperta |
+| Médio | Troca a cor | Modo fita |
+| Anelar | Liga o contorno | Esconde o HUD |
+
+As câmeras precisam enxergar as mãos. No escuro total, sem luz infravermelha, use os controles.
+
+## Andar livre e pouca luz
+
+O app não tem limite do Guardian e aceita rodar quando o Quest perde a posição no escuro. Sem o limite, nada avisa antes de uma parede ou degrau.
+
+Não desligue o rastreamento do headset nas configurações: isso desliga também o passthrough.
+
 ## Instalar
 
 1. Ligue o modo desenvolvedor do Quest.
 2. Baixe o APK em [Releases](https://github.com/CaioDamascenoLK/morcego/releases).
-3. Com o Quest no cabo USB, rode `adb install -r Morcego-0.1.0.apk` ou arraste o APK no SideQuest.
+3. Com o Quest no cabo USB, rode `adb install -r Morcego-0.2.0.apk` ou arraste o APK no SideQuest.
 4. No headset, abra em Apps, no filtro de fontes desconhecidas.
 
 ## Cuidado

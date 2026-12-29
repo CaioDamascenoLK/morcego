@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 #include "hud.h"
+#include "maos.h"
 
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "Morcego", __VA_ARGS__)
 
@@ -46,24 +47,32 @@ struct Morcego {
     XrActionSet acoes = XR_NULL_HANDLE;
     XrAction aCor, aContorno, aFita, aHud, aGatilho, aStick;
 
+    PFN_xrCreateHandTrackerEXT criarMao = nullptr;
+    PFN_xrDestroyHandTrackerEXT destruirMao = nullptr;
+    PFN_xrLocateHandJointsEXT acharMao = nullptr;
+    XrHandTrackerEXT mao[2] = {XR_NULL_HANDLE, XR_NULL_HANDLE};
+    Gestos gestos;
+    bool viuMaos = false;
+
     EstadoHud e;
-    XrTime inicio = 0, toque = 0, proxHud = 0, repete = 0, bateriaEm = 0;
+    XrTime inicio = 0, anterior = 0, toque = 0, proxHud = 0, repete = 0, bateriaEm = 0;
     bool escondido = false; float reforco = 0;
 
     // ---------- preferências ----------
     std::string arq() { return std::string(app->activity->internalDataPath) + "/ajustes.txt"; }
     void carregar() {
         FILE* f = fopen(arq().c_str(), "r");
-        int c, g, k, o, t;
-        if (f && fscanf(f, "%d %d %d %d %d", &c, &g, &k, &o, &t) == 5) {
+        int c, g, k, o, t, m = 0;
+        // O sexto número só existe a partir da 0.2
+        if (f && fscanf(f, "%d %d %d %d %d %d", &c, &g, &k, &o, &t, &m) >= 5) {
             e.a.cor = std::clamp(c, 0, CORES - 1); e.a.ganho = std::clamp(g, 0, 10);
-            e.a.contraste = std::clamp(k, 0, 10); e.a.contorno = o; e.a.fita = t;
+            e.a.contraste = std::clamp(k, 0, 10); e.a.contorno = o; e.a.fita = t; viuMaos = m;
         } else e.ajuda = true;
         if (f) fclose(f);
     }
     void salvar() {
         if (FILE* f = fopen(arq().c_str(), "w")) {
-            fprintf(f, "%d %d %d %d %d", e.a.cor, e.a.ganho, e.a.contraste, e.a.contorno, e.a.fita);
+            fprintf(f, "%d %d %d %d %d %d", e.a.cor, e.a.ganho, e.a.contraste, e.a.contorno, e.a.fita, viuMaos);
             fclose(f);
         }
     }
@@ -130,6 +139,50 @@ struct Morcego {
         return true;
     }
 
+    static bool existe(const char* nome) {
+        uint32_t n = 0;
+        if (XR_FAILED(xrEnumerateInstanceExtensionProperties(nullptr, 0, &n, nullptr))) return false;
+        std::vector<XrExtensionProperties> p(n, {XR_TYPE_EXTENSION_PROPERTIES});
+        if (XR_FAILED(xrEnumerateInstanceExtensionProperties(nullptr, n, &n, p.data()))) return false;
+        for (auto& x : p) if (!strcmp(x.extensionName, nome)) return true;
+        return false;
+    }
+
+    // Falhar aqui não derruba o app: os controles continuam valendo
+    void iniciarMaos() {
+        XrSystemHandTrackingPropertiesEXT hp{XR_TYPE_SYSTEM_HAND_TRACKING_PROPERTIES_EXT};
+        XrSystemProperties sp{XR_TYPE_SYSTEM_PROPERTIES, &hp};
+        if (!ok(xrGetSystemProperties(inst, sis, &sp), "maos") || !hp.supportsHandTracking) { LOG("rastreamento de maos desligado"); return; }
+        if (!pegar("xrCreateHandTrackerEXT", criarMao) || !pegar("xrDestroyHandTrackerEXT", destruirMao) || !pegar("xrLocateHandJointsEXT", acharMao)) return;
+        for (int i = 0; i < 2; i++) {
+            XrHandTrackerCreateInfoEXT ci{XR_TYPE_HAND_TRACKER_CREATE_INFO_EXT};
+            ci.hand = i ? XR_HAND_RIGHT_EXT : XR_HAND_LEFT_EXT; ci.handJointSet = XR_HAND_JOINT_SET_DEFAULT_EXT;
+            if (!ok(criarMao(ses, &ci, &mao[i]), "criarMao")) mao[i] = XR_NULL_HANDLE;
+        }
+    }
+
+    Mao lerMao(int i, XrTime t) {
+        Mao m;
+        if (!mao[i]) return m;
+        XrHandTrackingAimStateFB aim{XR_TYPE_HAND_TRACKING_AIM_STATE_FB};
+        XrHandJointLocationEXT j[XR_HAND_JOINT_COUNT_EXT];
+        XrHandJointLocationsEXT l{XR_TYPE_HAND_JOINT_LOCATIONS_EXT, &aim};
+        l.jointCount = XR_HAND_JOINT_COUNT_EXT; l.jointLocations = j;
+        XrHandJointsLocateInfoEXT li{XR_TYPE_HAND_JOINTS_LOCATE_INFO_EXT};
+        // Relativo à cabeça: continua valendo no escuro, quando a posição na sala se perde
+        li.baseSpace = vista; li.time = t;
+        if (XR_FAILED(acharMao(mao[i], &li, &l)) || !l.isActive) return m;
+        const auto& p = j[XR_HAND_JOINT_THUMB_TIP_EXT];
+        m.valida = (p.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) && (aim.status & XR_HAND_TRACKING_AIM_COMPUTED_BIT_FB) &&
+                   !(aim.status & XR_HAND_TRACKING_AIM_SYSTEM_GESTURE_BIT_FB);
+        const XrHandTrackingAimFlagsFB bits[4] = {XR_HAND_TRACKING_AIM_INDEX_PINCHING_BIT_FB, XR_HAND_TRACKING_AIM_MIDDLE_PINCHING_BIT_FB,
+                                                 XR_HAND_TRACKING_AIM_RING_PINCHING_BIT_FB, XR_HAND_TRACKING_AIM_LITTLE_PINCHING_BIT_FB};
+        for (int d = 0; d < 4; d++) m.dedo[d] = aim.status & bits[d];
+        m.forca = aim.pinchStrengthIndex;
+        m.x = p.pose.position.x; m.y = p.pose.position.y;
+        return m;
+    }
+
     bool iniciar() {
         app->activity->vm->AttachCurrentThread(&env, nullptr);
         PFN_xrInitializeLoaderKHR il = nullptr;
@@ -138,14 +191,16 @@ struct Morcego {
         li.applicationVM = app->activity->vm; li.applicationContext = app->activity->clazz;
         XR(il((XrLoaderInitInfoBaseHeaderKHR*)&li));
 
-        const char* ext[] = {XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME, XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME, XR_FB_PASSTHROUGH_EXTENSION_NAME};
+        std::vector<const char*> ext = {XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME, XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME, XR_FB_PASSTHROUGH_EXTENSION_NAME};
+        bool temMaos = existe(XR_EXT_HAND_TRACKING_EXTENSION_NAME) && existe(XR_FB_HAND_TRACKING_AIM_EXTENSION_NAME);
+        if (temMaos) { ext.push_back(XR_EXT_HAND_TRACKING_EXTENSION_NAME); ext.push_back(XR_FB_HAND_TRACKING_AIM_EXTENSION_NAME); }
         XrInstanceCreateInfoAndroidKHR ai{XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR};
         ai.applicationVM = app->activity->vm; ai.applicationActivity = app->activity->clazz;
         XrInstanceCreateInfo ci{XR_TYPE_INSTANCE_CREATE_INFO, &ai};
         strcpy(ci.applicationInfo.applicationName, "Morcego");
         ci.applicationInfo.applicationVersion = 1;
         ci.applicationInfo.apiVersion = XR_MAKE_VERSION(1, 0, 34);
-        ci.enabledExtensionCount = 3; ci.enabledExtensionNames = ext;
+        ci.enabledExtensionCount = ext.size(); ci.enabledExtensionNames = ext.data();
         XR(xrCreateInstance(&ci, &inst));
 
         XrSystemGetInfo sg{XR_TYPE_SYSTEM_GET_INFO}; sg.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
@@ -196,6 +251,7 @@ struct Morcego {
         lc.purpose = XR_PASSTHROUGH_LAYER_PURPOSE_RECONSTRUCTION_FB;
         XR(criarCamada(ses, &lc, &camada));
 
+        if (temMaos) iniciarMaos();
         carregar();
         pintarMundo();
         return controles();
@@ -224,8 +280,21 @@ struct Morcego {
     void entrada(XrTime agora) {
         XrActiveActionSet as{acoes, XR_NULL_PATH};
         XrActionsSyncInfo si{XR_TYPE_ACTIONS_SYNC_INFO}; si.countActiveActionSets = 1; si.activeActionSets = &as;
-        if (xrSyncActions(ses, &si) != XR_SUCCESS) return;
+        float dt = anterior ? std::min(.1f, (agora - anterior) / 1e9f) : 0;
+        anterior = agora;
+        // Sem foco (menu da Meta aberto) nenhum gesto conta
+        if (xrSyncActions(ses, &si) != XR_SUCCESS) { gestos = {}; return; }
         bool mudou = false;
+
+        Mao m[2] = {lerMao(0, agora), lerMao(1, agora)};
+        e.maos = m[0].valida || m[1].valida;
+        if (e.maos && !viuMaos) { viuMaos = true; e.ajuda = true; proxHud = 0; salvar(); }
+        auto gs = gestos.passo(m, dt, e.a);
+        if (gs.cor) e.a.cor = (e.a.cor + 1) % CORES;
+        if (gs.contorno) e.a.contorno = !e.a.contorno;
+        if (gs.fita) e.a.fita = !e.a.fita;
+        if (gs.hud) { escondido = !escondido; proxHud = 0; }
+        mudou = gs.cor || gs.contorno || gs.fita || gs.ajuste;
         if (apertou(aCor)) { e.a.cor = (e.a.cor + 1) % CORES; mudou = true; }
         if (apertou(aContorno)) { e.a.contorno = !e.a.contorno; mudou = true; }
         if (apertou(aFita)) { e.a.fita = !e.a.fita; mudou = true; }
@@ -246,7 +315,8 @@ struct Morcego {
         }
         g.action = aGatilho;
         XrActionStateFloat f{XR_TYPE_ACTION_STATE_FLOAT};
-        float r = XR_SUCCEEDED(xrGetActionStateFloat(ses, &g, &f)) && f.isActive ? std::round(f.currentState * 8) / 8 : 0;
+        float r = XR_SUCCEEDED(xrGetActionStateFloat(ses, &g, &f)) && f.isActive ? f.currentState : 0;
+        r = std::round(std::max(r, gs.reforco) * 8) / 8;
         bool puxou = r != reforco;
         reforco = r;
         if (mudou) { toque = agora; proxHud = 0; e.ajuda = false; escondido = false; salvar(); }
@@ -319,6 +389,7 @@ struct Morcego {
     }
 
     void encerrar() {
+        for (auto h : mao) if (h) destruirMao(h);
         if (camada) destruirCamada(camada);
         if (pt) destruirPt(pt);
         if (sc) xrDestroySwapchain(sc);

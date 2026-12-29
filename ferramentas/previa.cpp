@@ -25,7 +25,7 @@ int main(int c, char** v) {
     GLuint t, f; glGenTextures(1, &t); glBindTexture(GL_TEXTURE_2D, t); glTexStorage2D(GL_TEXTURE_2D, 1, GL_SRGB8_ALPHA8, HUD_PX, HUD_PX);
     glGenFramebuffers(1, &f); glBindFramebuffer(GL_FRAMEBUFFER, f); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
     EstadoHud e; e.a.cor = atoi(v[3]); e.a.ganho = atoi(v[4]); e.a.contraste = atoi(v[5]); e.a.contorno = atoi(v[6]); e.a.fita = atoi(v[7]);
-    e.ajuda = atoi(v[8]); e.desdeToque = atof(v[9]); e.tempo = 754.3; e.bateria = 67; e.hora = 3; e.minuto = 13;
+    e.ajuda = atoi(v[8]) > 0; e.maos = atoi(v[8]) == 2; e.desdeToque = atof(v[9]); e.tempo = 754.3; e.bateria = 67; e.hora = 3; e.minuto = 13;
     hudDesenhar(f, e);
     assert(glGetError() == GL_NO_ERROR);
     std::vector<unsigned char> h(HUD_PX * HUD_PX * 4), cena(HUD_PX * HUD_PX), o(HUD_PX * HUD_PX * 3);

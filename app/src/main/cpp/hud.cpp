@@ -164,7 +164,9 @@ void hudDesenhar(unsigned fbo, const EstadoHud& e) {
     if (e.ajuda) {
         Cor d = {.95f, .95f, .95f};
         float y = 640;
-        for (const char* l : {"A  COR", "B  CONTORNO", "Y  FITA", "ANALÓGICO  GANHO"}) { texto(l, 800, y, 40, d, 1, 1); y += 52; }
+        static const char* botoes[] = {"A  COR", "B  CONTORNO", "Y  FITA", "ANALÓGICO  GANHO"};
+        static const char* pincas[] = {"PINÇA COM A DIREITA", "INDICADOR E ARRASTA  GANHO", "MÉDIO  COR", "ANELAR  CONTORNO"};
+        for (const char* l : e.maos ? pincas : botoes) { texto(l, 800, y, 38, d, 1, 1); y += 50; }
     }
 
     glUseProgram(progTexto);
